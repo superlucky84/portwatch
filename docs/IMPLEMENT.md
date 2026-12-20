@@ -16,7 +16,8 @@
 - 완료(2026-11-20): Phase 5 배포. v0.1.0·v0.1.1을 tap으로 배포했고 사용자 Mac에서 M-13·M-14 통과.
 - 완료(2026-11-20): Phase 6 Test Hardening. macOS CI 실제 서비스 시나리오도 통과했다(run 44654747364).
 - 완료(2026-11-20): Phase 7 Integration Test. M-01~M-14 통과, M-09 해당 없음, M-12 hosts·mkcert 항목 건너뜀(사용자 결정).
-- 진행(2026-12-20): Phase 8 macOS 26 netstat 형식(DC-23). 코드·테스트 완료, 개인 PC probe 통과. 앱 확인(M-15 나머지)은 새 버전 배포 뒤.
+- 진행(2026-12-20): Phase 8 macOS 26 netstat 형식(DC-23). 코드·테스트 완료, 개인 PC probe 통과, macOS 15 CI 통과, v0.1.2 배포.
+  남은 것은 개인 PC에서 새 버전 앱으로 M-15 나머지 두 항목 확인.
 
 상세 계약을 바꾸면 요구사항·설계·단계·수동 기준을 같은 작업에서 갱신한다.
 미구현 명령이나 테스트를 이미 쓸 수 있는 것으로 안내하지 않는다.
@@ -591,7 +592,9 @@ Refs: RQ-02, DC-03, DC-07, DC-23, F-08, M-15
 - macOS 15 확인(macOS CI, 커밋 `2c1cae9`, run 50610141462 성공): Linux 검사·테스트, macOS 앱 빌드, 실제 서비스 시나리오
   (macOS 15.8.3 `macos-15-arm64` 실행기, brew nginx `user-brew`·`root-brew` 모두 항목 3개, 경고 0개).
 - v0.1.2 배포(사용자 요청 "커밋하고 푸시한 다음 v0.1.2 배포까지"): 세 버전 파일을 0.1.2로 올리고(`Cargo.lock`·`package-lock.json` 포함)
-  `node scripts/release.mjs check v0.1.2` 통과.
+  `node scripts/release.mjs check v0.1.2` 통과. 버전 커밋 `b4d4dec`, 태그 `v0.1.2`. Release run 50610635127 성공(`Signature=adhoc`),
+  tap에 `portwatch-v0.1.2` 릴리스와 cask 커밋 `78c2a33`이 생겼다. 내려받은 zip의 SHA-256이 cask 값 `403a1a3b…b8bf`와 같다.
+  같은 커밋의 CI run 50610631781도 성공했다.
 
 기준 검증: `npm run check`·`npm test` 통과. macOS 15 자료(F-01~F-07) 테스트는 바꾸지 않고 통과한다.
 종료 기준: 이 PC의 probe가 경고 없이 포트를 보여준다(충족). 새 버전 앱의 M-15는 배포(사용자 승인) 뒤 확인한다.
@@ -619,12 +622,12 @@ Files:
   프로젝트에 mise 설정은 더하지 않았다. 명령은 `mise exec rust@1.100.0 -- npm test`처럼 실행한다).
 - 이번에 정한 것(2026-12-20, 사용자): 수정 진행("좋아 진행해줘"), 커밋·푸시와 v0.1.2 배포("커밋하고 푸시한 다음 v0.1.2 배포까지 해줘").
   커밋 작성자는 이 PC의 git 설정 대신 공개 이력과 같은 noreply 주소로 맞췄다(전역 설정은 바꾸지 않았다).
-- 배포 상태: 수정 커밋 `2c1cae9`의 macOS 15 CI 통과(run 50610141462). v0.1.2 버전 커밋과 태그 푸시 진행 중. 직전 배포는 v0.1.1
-  (tap `superlucky84/homebrew-tap`, Release run 44679088657).
-- 다음: (1) Release workflow 성공과 tap의 `portwatch-v0.1.2` 릴리스·cask 커밋 확인, 이 블록에 run 번호 기록.
-  (2) 이 PC에서 `brew update && brew upgrade --cask portwatch` 뒤 M-15 앱 두 항목 확인(사용자), Phase 8 완료 처리.
+- 배포 상태: 배포 버전은 v0.1.2(tap `superlucky84/homebrew-tap`, Release run 50610635127, cask 커밋 `78c2a33`).
+  수정 커밋 `2c1cae9`의 macOS 15 CI 통과(run 50610141462), 버전 커밋 `b4d4dec`의 CI도 통과(run 50610631781).
+- 다음: 이 PC에서 `brew update && brew upgrade --cask portwatch` 뒤 M-15 앱 두 항목 확인(사용자), Phase 8 완료 처리.
+  업데이트 뒤 Gatekeeper 재허용이 필요한지도 M-14처럼 기록한다(이 PC는 macOS 26이라 macOS 15와 다를 수 있다).
 - TBD(사용자 결정): macOS 26 실행기를 CI에 더할지(요구사항 "미결정 사항").
 - 로컬 작업 원칙: 시험용으로 직접 띄운 프로세스만 멈춘다. 사용자의 실제 서버·brew 서비스·보안 프로그램은 묻기 전에 건드리지 않는다.
   관리자 비밀번호는 사용자가 macOS 창에 직접 넣는다. 원격 푸시·workflow 실행·저장소 생성은 사용자에게 묻고 한다.
 - 차단: 없음.
-- 커밋: Phase 8 수정은 `2c1cae9`(원격에 푸시함). 최신은 v0.1.2 버전 커밋(`git log`로 확인).
+- 커밋: Phase 8 수정 `2c1cae9`, 버전 `b4d4dec`(태그 `v0.1.2`). 최신은 이 기록을 담은 커밋(`git log`로 확인). 원격에 푸시함.
