@@ -566,7 +566,7 @@ Refs: RQ-01, RQ-02, RQ-03, RQ-04, RQ-05, RQ-06, RQ-07, RQ-08, RQ-09, M-01, M-02,
 
 ## Phase 8 — macOS 26 netstat 형식: 진행 중
 
-Refs: RQ-02, DC-03, DC-07, DC-23, F-08, M-15
+Refs: RQ-02, DC-03, DC-07, DC-10, DC-23, F-08, M-15
 
 진입 기준: 개인 PC(macOS 26.5.2)에서 v0.1.1 목록이 비는 원인을 netstat 헤더로 확인했다(요구사항 "사용자 개인 PC 관찰").
 사용자가 수정을 승인했다(2026-12-20).
@@ -577,6 +577,8 @@ Refs: RQ-02, DC-03, DC-07, DC-23, F-08, M-15
 - [x] 합성 자료 F-08(`fixtures/mac-26/netstat.txt`)과 테스트: macOS 15 자료와 같은 listener가 나온다(코어), 수집 흐름 전체가 macOS 15
   자료와 같은 스냅샷을 만든다(수집기). 경계: 공백·콜론이 든 이름의 LISTEN 행, 빈 이름, 잘린 이름, 콜론이 없는 칸, 칸이 모자란 행, PID 99998.
 - [x] 이 PC에서 수정한 probe로 확인(M-15 앞 두 항목).
+- [ ] CI(사용자 결정 2026-12-20, DC-10): 실제 서비스 시나리오를 `macos-15`·`macos-26` matrix로 돌리고(`fail-fast: false`, `sw_vers` 기록),
+  `scripts/ci-scenario.mjs`가 스냅샷 경고가 있으면 실패하게 한다(테스트 추가). 앱 빌드·Release는 macOS 15에 둔다. 푸시 뒤 두 실행기 통과 확인.
 
 진행 기록(2026-12-20, 사용자 개인 PC 로컬 세션, macOS 26.5.2 arm64, Rust 1.100.0을 mise로 설치):
 
@@ -610,6 +612,10 @@ Files:
 - `docs/IMPLEMENT.md` (modified)
 - `docs/MANUAL_TEST_CHECKLIST.md` (modified)
 - `docs/REQUIREMENTS.md` (modified)
+- `.github/workflows/ci.yml` (modified)
+- `AGENTS.md` (modified)
+- `scripts/ci-scenario.mjs` (modified)
+- `scripts/ci-scenario.test.mjs` (modified)
 
 ## 현재 인계
 
@@ -626,7 +632,10 @@ Files:
   수정 커밋 `2c1cae9`의 macOS 15 CI 통과(run 50610141462), 버전 커밋 `b4d4dec`의 CI도 통과(run 50610631781).
 - 다음: 이 PC에서 `brew update && brew upgrade --cask portwatch` 뒤 M-15 앱 두 항목 확인(사용자), Phase 8 완료 처리.
   업데이트 뒤 Gatekeeper 재허용이 필요한지도 M-14처럼 기록한다(이 PC는 macOS 26이라 macOS 15와 다를 수 있다).
-- TBD(사용자 결정): macOS 26 실행기를 CI에 더할지(요구사항 "미결정 사항").
+- CI(2026-12-20 사용자 결정 "좋아 더해줘", DC-10): 실제 서비스 시나리오를 macOS 15·26 matrix로 바꾸고 경고가 있으면 실패하게 했다.
+  푸시 뒤 두 실행기 결과를 Phase 8에 기록한다.
+- TBD(사용자 결정): macOS 15 실행기 종료(2027-11-29, 2027-08-02부터 단계적 종료) 전에 앱 빌드·Release·시나리오의 macOS 15 실행기를
+  무엇으로 바꿀지, 최소 지원 macOS(DC-03)를 올릴지(요구사항 "미결정 사항").
 - 로컬 작업 원칙: 시험용으로 직접 띄운 프로세스만 멈춘다. 사용자의 실제 서버·brew 서비스·보안 프로그램은 묻기 전에 건드리지 않는다.
   관리자 비밀번호는 사용자가 macOS 창에 직접 넣는다. 원격 푸시·workflow 실행·저장소 생성은 사용자에게 묻고 한다.
 - 차단: 없음.

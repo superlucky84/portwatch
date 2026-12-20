@@ -60,3 +60,16 @@ test('root 여부와 빠진 항목을 알린다', () => {
   missing.entries.pop();
   assert.deepEqual(check('user-brew', missing), ['18081 항목(분리 실행 node)이 없습니다.']);
 });
+
+test('경고가 있으면 실패한다', () => {
+  // v0.1.1을 macOS 26에서 돌린 결과: 항목 없이 netstat 경고만 있었다(DC-23).
+  const empty = { entries: [], warnings: ['netstat 헤더에 `pid` 열이 없습니다.'] };
+  assert.deepEqual(check('user-brew', empty), [
+    '경고: netstat 헤더에 `pid` 열이 없습니다.',
+    '8080 항목(nginx)이 없습니다.',
+    '18081 항목(분리 실행 node)이 없습니다.',
+  ]);
+  const warned = snapshot(false);
+  warned.warnings.push('ps 출력 1줄을 읽지 못했습니다.');
+  assert.deepEqual(check('user-brew', warned), ['경고: ps 출력 1줄을 읽지 못했습니다.']);
+});

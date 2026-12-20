@@ -13,6 +13,11 @@ export function check(scenario, snapshot) {
   };
   const byPort = (port) => snapshot.entries.find((entry) => entry.listeners.some((l) => l.port === port));
 
+  // macOS 출력 형식이 바뀌면 경고(열 없음, 읽지 못한 줄)로 먼저 드러난다(DC-10, DC-23).
+  for (const warning of snapshot.warnings) {
+    expect(false, `경고: ${warning}`);
+  }
+
   const nginx = byPort(8080);
   expect(nginx, '8080 항목(nginx)이 없습니다.');
   if (nginx) {

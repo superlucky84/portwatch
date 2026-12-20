@@ -38,6 +38,8 @@ Phase 0 created this layout. Do not describe commands as available before they e
   Run npm run test:ui (Playwright with a fake window.__TAURI__) for ui/ changes.
 - macOS CI (app build and real-service scenario) runs on every push to main and every PR; the repository is public,
   so standard runners are free (user decision, 2026-11-20). Manual dispatch can turn the macOS jobs off.
+  The real-service scenario runs on both macos-15 and macos-26 and fails on any snapshot warning (user decision, 2026-12-20).
+  The app build and Release stay on macos-15, the minimum supported version.
 - Behavior that only macOS shows must be verified on the user's Mac or macOS CI; record which one.
 
 ## Safety

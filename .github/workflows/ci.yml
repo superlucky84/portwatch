@@ -11,7 +11,7 @@ on:
         type: boolean
         default: true
       scenario:
-        description: macOS 실행기에서 brew nginx(사용자·root 서비스)와 분리 실행 서버로 탐지 시나리오를 돌린다(Phase 6)
+        description: macOS 15·26 실행기에서 brew nginx(사용자·root 서비스)와 분리 실행 서버로 탐지 시나리오를 돌린다(Phase 6, DC-10)
         type: boolean
         default: true
 
@@ -91,10 +91,15 @@ jobs:
 
   mac-scenario:
     # 실제 서비스로 탐지·주소·인증서·멈추기 계획을 확인한다. 실행기에는 비밀번호 없는 sudo가 있다.
+    # macOS마다 명령 출력 형식이 달라질 수 있어 최소 지원 버전(15)과 최신(26)에서 모두 돌린다(DC-10, DC-23).
     if: github.event_name != 'workflow_dispatch' || inputs.scenario
-    name: macOS / 실제 서비스 시나리오
-    runs-on: macos-15
+    name: macOS ${{ matrix.macos }} / 실제 서비스 시나리오
+    runs-on: macos-${{ matrix.macos }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        macos: ['15', '26']
     steps:
       - uses: actions/checkout@v7
         with:
@@ -103,6 +108,7 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
+      - run: sw_vers
       - run: cargo build --release -p portwatch-collect --bin portwatch-probe
       - name: 분리 실행 서버와 nginx 설정
         run: |
