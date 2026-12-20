@@ -12,6 +12,8 @@
 사용자 이름·실제 PID·사내 정보·실제 출력 원문은 넣지 않는다. 도메인은 `.test`만 쓴다.
 F-01~F-07은 한 대의 가상 Mac 상태로 묶어 `crates/portwatch-core/tests/fixtures/mac-15/`에 명령별 출력 파일로 둔다.
 코어의 `tests/mac_fixtures.rs`가 시나리오별로, 수집기 테스트가 같은 파일로 수집 흐름 전체를 검증한다. 사용자 이름은 `dev`, uid는 501이다.
+F-08은 같은 가상 Mac의 netstat를 macOS 26 형식(2026-12-20 개인 PC 관찰)으로 적어 `fixtures/mac-26/netstat.txt`에 둔다.
+나머지 명령은 형식이 같아 `mac-15/` 파일을 함께 쓴다.
 
 | ID | 상황 | 들어가는 출력 |
 | --- | --- | --- |
@@ -22,6 +24,7 @@ F-01~F-07은 한 대의 가상 Mac 상태로 묶어 `crates/portwatch-core/tests
 | F-05 | Docker Desktop 컨테이너 두 개(5432, `0.0.0.0`과 `[::]`; 9000-9001 범위, 루프백)와 컨테이너에 맞지 않는 포트 하나(6443). `com.docker.backend services`가 연다 | netstat·ps·`docker ps --format '{{json .}}'` (형식은 DC-14) |
 | F-06 | `nohup`으로 띄워 부모가 1이 된 node, pm2 데몬 아래 node | netstat·ps·`launchctl print system` |
 | F-07 | hosts `127.0.0.1 shop.example.test`(루프백이 아닌 이름 하나 포함). F-01 nginx가 443도 열고, `nginx.conf`는 `localhost:8080`의 `/api`를 3000으로(사용자 Mac 설정 모양), `servers/*`의 `shop.conf`는 `listen 443 ssl`·`upstream`으로 5173에 넘긴다. 루프백이 아닌 대상 하나 포함. 인증서는 테스트가 rcgen으로 만든다 | `hosts.txt`·`nginx/` 설정·netstat |
+| F-08 | F-01~F-07과 같은 listener를 macOS 26 netstat 형식(`process:pid` 열, `<이름>:<PID>` 칸)으로 적는다. 16자로 잘린 이름(`com.docker.backe`), 이름이 빈 칸(`:2400`), 공백이 든 이름의 `ESTABLISHED` 행을 넣는다. 공백이 든 이름의 `LISTEN` 행은 파서·경계 테스트의 줄로 따로 확인한다 | `mac-26/netstat.txt`(나머지는 `mac-15/`) |
 
 ## 시험 준비와 정리
 
@@ -213,3 +216,16 @@ hosts·mkcert 도메인 항목은 사용자 결정(2026-11-20)으로 건너뛰�
 
 통과: README 절차만으로 실행할 수 있다. 상태: 통과(2026-11-20, 사용자 Mac). 첫 실행에서 "그래도 열기"가 필요했고 그 절차로 실행됐다.
 회사 보안 프로그램은 막지 않았다. `brew upgrade` 뒤에는 다시 허용하지 않아도 실행됐다.
+
+### M-15 — macOS 26에서 탐지
+
+대응: RQ-02, DC-03·23. 예제: F-08. 확인 위치: 사용자 개인 PC(macOS 26.5.2, arm64). 회사 Mac(macOS 15)은 기존 M-01~M-04 결과와 macOS 15 CI로 대신한다.
+
+- [x] 수정한 코드의 `portwatch-probe`가 경고 없이 이 PC의 포트를 보여준다(`netstat -anv -p tcp`의 LISTEN 행과 수가 맞는다).
+  (2026-12-20, 에이전트가 개인 PC 로컬 세션에서 실행. 항목 4개, 경고 0개, LISTEN 8행 모두 반영)
+- [x] 시험용 터미널 서버(예: `python3 -m http.server 8765`)가 probe에 개발 서버로 보인다. 시험 뒤 그 서버만 멈춘다.
+  (같은 날 에이전트 셸 아래에서 띄운 서버가 "개발 서버(터미널)"로 보였다. 사용자 터미널에서 띄운 경우는 아래 앱 확인에서 본다)
+- [ ] 새 버전을 `brew upgrade --cask portwatch`로 받은 앱에서 같은 터미널 서버가 목록에 보이고, "netstat 헤더" 경고가 없다.
+- [ ] 같은 앱에서 그 터미널 서버를 멈출 수 있다(M-06과 같은 절차).
+
+통과: macOS 26 PC에서 목록이 비지 않고 터미널 서버가 보인다. 상태: probe 두 항목 통과(2026-12-20, 개인 PC). 앱 두 항목은 새 버전 배포 뒤.

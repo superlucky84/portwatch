@@ -66,8 +66,48 @@ fn netstat_columns(header: &str) -> Vec<String> {
     columns
 }
 
+/// PID가 든 netstat 열(docs/DESIGN.md "netstat 읽기", DC-23).
+#[derive(Debug, Clone, Copy)]
+enum PidColumn {
+    /// macOS 15: 숫자만 든 `pid` 열.
+    Pid(usize),
+    /// macOS 26: `<이름>:<PID>`가 든 `process:pid` 열. 이름에 공백이 들어갈 수 있다.
+    Process(usize),
+}
+
+impl PidColumn {
+    fn index(self) -> usize {
+        match self {
+            PidColumn::Pid(index) | PidColumn::Process(index) => index,
+        }
+    }
+
+    fn parse(self, cell: &str) -> Option<u32> {
+        match self {
+            PidColumn::Pid(_) => cell.parse().ok(),
+            PidColumn::Process(_) => cell.rsplit_once(':')?.1.parse().ok(),
+        }
+    }
+}
+
+/// 한 행을 공백으로 나눠 헤더 열 순서에 맞춘다.
+///
+/// macOS 26의 프로세스 칸은 이름의 공백 때문에 여러 조각이 된다. 조각이 헤더 열 수보다 많으면 그만큼 프로세스 칸의
+/// 앞 조각을 버려서, 그 칸에는 `:<PID>`로 끝나는 마지막 조각만 남기고 뒤 열은 오른쪽부터 맞춘다.
+fn netstat_cells(line: &str, column_count: usize, pid: PidColumn) -> Vec<&str> {
+    let mut cells: Vec<&str> = line.split_whitespace().collect();
+    if let PidColumn::Process(index) = pid {
+        let extra = cells.len().saturating_sub(column_count);
+        if extra > 0 && index + extra < cells.len() {
+            cells.drain(index..index + extra);
+        }
+    }
+    cells
+}
+
 /// `netstat -anv -p tcp`에서 LISTEN 행을 읽는다.
 ///
+/// PID 열은 macOS 15의 `pid`와 macOS 26의 `process:pid`를 모두 읽는다.
 /// 같은 PID·포트·주소의 행(예: tcp4와 tcp6)은 하나로 합치고 `family`를 쉼표로 잇는다.
 pub fn netstat_listeners(text: &str) -> Result<Vec<Listener>, String> {
     let mut lines = text.lines();
@@ -76,25 +116,24 @@ pub fn netstat_listeners(text: &str) -> Result<Vec<Listener>, String> {
         .find(|line| line.trim_start().starts_with("Proto"))
         .ok_or("netstat 출력에서 헤더를 찾지 못했습니다.")?;
     let columns = netstat_columns(header);
-    let find = |name: &str| {
-        columns
-            .iter()
-            .position(|column| column == name)
-            .ok_or(format!("netstat 헤더에 `{name}` 열이 없습니다."))
-    };
+    let position = |name: &str| columns.iter().position(|column| column == name);
+    let find = |name: &str| position(name).ok_or(format!("netstat 헤더에 `{name}` 열이 없습니다."));
     let proto_index = find("Proto")?;
     let local_index = find("Local Address")?;
     let state_index = find("(state)")?;
-    let pid_index = find("pid")?;
+    let pid_column = position("pid")
+        .map(PidColumn::Pid)
+        .or_else(|| position("process:pid").map(PidColumn::Process))
+        .ok_or("netstat 헤더에 `pid`나 `process:pid` 열이 없습니다.")?;
 
     let mut listeners: Vec<Listener> = Vec::new();
     for line in lines {
-        let tokens: Vec<&str> = line.split_whitespace().collect();
+        let cells = netstat_cells(line, columns.len(), pid_column);
         let (Some(proto), Some(local), Some(state), Some(pid)) = (
-            tokens.get(proto_index),
-            tokens.get(local_index),
-            tokens.get(state_index),
-            tokens.get(pid_index),
+            cells.get(proto_index),
+            cells.get(local_index),
+            cells.get(state_index),
+            cells.get(pid_column.index()),
         ) else {
             continue;
         };
@@ -104,7 +143,7 @@ pub fn netstat_listeners(text: &str) -> Result<Vec<Listener>, String> {
         let Some((address, port)) = local.rsplit_once('.') else {
             continue;
         };
-        let (Ok(port), Ok(pid)) = (port.parse::<u16>(), pid.parse::<u32>()) else {
+        let (Ok(port), Some(pid)) = (port.parse::<u16>(), pid_column.parse(pid)) else {
             continue;
         };
 
@@ -392,12 +431,56 @@ tcp6       0      0  ::1.6379               *.*                    LISTEN       
         assert_eq!(listeners[2].port, 6379);
     }
 
+    /// 위 `NETSTAT`과 같은 행을 macOS 26 형식(`process:pid`)으로 적었다. 헤더의 주소 열은 행보다 넓다.
+    const NETSTAT_26: &str = "\
+Active Internet connections (including servers)
+Proto Recv-Q Send-Q  Local Address                                 Foreign Address                               (state)          rxbytes      txbytes  rhiwat  shiwat          process:pid    state  options           gencnt    flags   flags1 usecnt rtncnt fltrs
+tcp4       0      0  127.0.0.1.5173         127.0.0.1.50122        ESTABLISHED          512         2048  131072  131072 Sample Viewer He:2102   00102 00000000 0000000000000a01 00000080 04000900      1      0 000001
+tcp4       0      0  *.8080                 *.*                    LISTEN                 0            0  131072  131072 Sample Helper (R:1101   00180 00000006 0000000000000b01 00000000 00000900      1      0 000000
+tcp6       0      0  *.22                   *.*                    LISTEN                 0            0  131072  131072          launchd:1      00180 00000006 00000000000000ab 00000000 00000800      1      0 000000
+tcp4       0      0  *.22                   *.*                    LISTEN                 0            0  131072  131072          launchd:1      00180 00000006 00000000000000ac 00000000 00000900      1      0 000000
+tcp6       0      0  ::1.6379               *.*                    LISTEN                 0            0  131072  131072                 :1300   00100 00000006 0000000000000c02 00000000 00000800      1      0 000000
+";
+
+    #[test]
+    fn netstat_reads_the_macos_26_process_column_like_the_pid_column() {
+        // 공백이 든 이름(8080)과 빈 이름(6379)도 macOS 15 형식과 같은 결과가 된다.
+        assert_eq!(
+            netstat_listeners(NETSTAT_26).unwrap(),
+            netstat_listeners(NETSTAT).unwrap()
+        );
+    }
+
+    #[test]
+    fn netstat_process_cells_are_read_from_the_right() {
+        let header = "Proto Local Address (state) process:pid state flags";
+        let text = format!(
+            "{header}\n\
+             tcp4 *.5000 LISTEN a:b c:42 00100 0\n\
+             tcp4 *.5001 LISTEN no-colon 00100 0\n\
+             tcp4 *.5002 LISTEN name:x 00100 0\n\
+             tcp4 *.5003 LISTEN short:44\n\
+             tcp4 *.5004\n"
+        );
+        let listeners = netstat_listeners(&text).unwrap();
+        let found: Vec<(u16, u32)> = listeners.iter().map(|l| (l.port, l.pid)).collect();
+        // 이름 안의 콜론은 마지막 것만 본다. 콜론이 없거나 PID가 숫자가 아니면 버린다.
+        // 뒤 열이 모자란 행은 프로세스 칸이 제자리에 있으면 읽는다.
+        assert_eq!(found, [(5000, 42), (5003, 44)]);
+    }
+
+    #[test]
+    fn netstat_prefers_the_pid_column_when_both_exist() {
+        let text = "Proto Local Address (state) pid process:pid\ntcp4 *.5000 LISTEN 7 x:8\n";
+        assert_eq!(netstat_listeners(text).unwrap()[0].pid, 7);
+    }
+
     #[test]
     fn netstat_without_pid_column_is_an_error() {
         let error =
             netstat_listeners("Proto Recv-Q Send-Q  Local Address  Foreign Address  (state)\n")
                 .unwrap_err();
-        assert!(error.contains("pid"));
+        assert!(error.contains("`pid`") && error.contains("`process:pid`"));
         assert!(netstat_listeners("").is_err());
     }
 

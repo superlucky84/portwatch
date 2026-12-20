@@ -21,6 +21,20 @@ fn netstat(lines: &[String]) -> String {
     format!("{HEADER}\n{}\n", lines.join("\n"))
 }
 
+/// macOS 26 형식(tests/fixtures/mac-26, DC-23). 헤더의 주소 열이 행보다 넓고, PID 칸은 `<이름>:<PID>`다.
+const HEADER_26: &str = "Active Internet connections (including servers)
+Proto Recv-Q Send-Q  Local Address                                 Foreign Address                               (state)          rxbytes      txbytes  rhiwat  shiwat          process:pid    state  options           gencnt    flags   flags1 usecnt rtncnt fltrs";
+
+fn listen_line_26(proto: &str, local: &str, name: &str, pid: u32) -> String {
+    format!(
+        "{proto:<5}      0      0  {local:<22} *.*                    LISTEN                 0            0  131072  131072 {name:>16}:{pid:<5}  00100 00000006 0000000000001b02 00000000 00000900      1      0 000000"
+    )
+}
+
+fn netstat_26(lines: &[String]) -> String {
+    format!("{HEADER_26}\n{}\n", lines.join("\n"))
+}
+
 fn ps_line(
     pid: u32,
     ppid: u32,
@@ -88,6 +102,44 @@ fn ipv6_only_and_specific_addresses_keep_their_address() {
             ("*", 3004, "tcp46"),
         ]
     );
+}
+
+#[test]
+fn macos_26_process_names_with_spaces_or_colons_read_like_macos_15() {
+    // 이름은 16자로 잘리고 공백·콜론이 들어갈 수 있으며, 비어 있을 수도 있다.
+    let rows = [
+        ("tcp6", "::1.3000", "Sample Helper (R", 2101),
+        ("tcp6", "*.3001", "", 2102),
+        ("tcp4", "192.168.0.10.3002", "a:b c", 2103),
+        ("tcp6", "fe80::1%lo0.3003", "node", 2104),
+        ("tcp46", "*.3004", "com.docker.backe", 2105),
+        ("tcp4", "*.3004", "com.docker.backe", 2105),
+        ("tcp4", "127.0.0.1.3005", "x y z w v u t s", 99_998),
+    ];
+    let old: Vec<String> = rows
+        .iter()
+        .map(|(proto, local, _, pid)| listen_line(proto, local, *pid))
+        .collect();
+    let new: Vec<String> = rows
+        .iter()
+        .map(|(proto, local, name, pid)| listen_line_26(proto, local, name, *pid))
+        .collect();
+    let listeners = parse::netstat_listeners(&netstat_26(&new)).unwrap();
+    assert_eq!(listeners.len(), 6);
+    assert_eq!(listeners[4].family, "tcp46,tcp4");
+    assert_eq!(listeners[5].pid, 99_998);
+    assert_eq!(listeners, parse::netstat_listeners(&netstat(&old)).unwrap());
+}
+
+#[test]
+fn macos_26_netstat_builds_the_same_snapshot_as_macos_15() {
+    let ps = terminal(2100, &[(2101, "npm run dev"), (2102, "node server.js")]);
+    let old = netstat(&[listen_line("tcp4", "*.3000", 2102)]);
+    let new = netstat_26(&[listen_line_26("tcp4", "*.3000", "node", 2102)]);
+    let ps_text = ps.join("\n");
+    let snapshot = build_snapshot(&facts(&new, &ps_text));
+    assert_eq!(snapshot.entries.len(), 1);
+    assert_eq!(snapshot, build_snapshot(&facts(&old, &ps_text)));
 }
 
 #[test]
@@ -192,7 +244,7 @@ fn netstat_without_the_expected_columns_is_an_error() {
     let no_pid = "Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)\ntcp4 0 0 *.80 *.* LISTEN";
     assert_eq!(
         parse::netstat_listeners(no_pid).unwrap_err(),
-        "netstat 헤더에 `pid` 열이 없습니다."
+        "netstat 헤더에 `pid`나 `process:pid` 열이 없습니다."
     );
     // 열 순서가 바뀌어도 이름으로 찾는다.
     let reordered =

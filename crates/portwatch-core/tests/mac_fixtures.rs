@@ -1,5 +1,6 @@
 //! 합성 macOS 출력(tests/fixtures/mac-15)으로 파서와 판별기를 함께 검증한다.
-//! 시나리오 ID는 docs/MANUAL_TEST_CHECKLIST.md의 합성 자료 표(F-01~F-07)를 따른다.
+//! 시나리오 ID는 docs/MANUAL_TEST_CHECKLIST.md의 합성 자료 표(F-01~F-08)를 따른다.
+//! F-08은 같은 가상 Mac의 netstat를 macOS 26 형식으로 적은 tests/fixtures/mac-26/netstat.txt다.
 //! 멈추기 계획(stopPlan, Phase 3)과 주소(domains, Phase 4)도 같은 자료로 확인한다.
 
 use std::collections::HashMap;
@@ -13,6 +14,7 @@ use portwatch_core::{hosts, parse};
 use portwatch_core::{Category, DomainVia, Entry, ManagerKind, Project, Scheme, Snapshot};
 
 const NETSTAT: &str = include_str!("fixtures/mac-15/netstat.txt");
+const NETSTAT_26: &str = include_str!("fixtures/mac-26/netstat.txt");
 const PS: &str = include_str!("fixtures/mac-15/ps.txt");
 const SYSTEM: &str = include_str!("fixtures/mac-15/launchctl-system.txt");
 const GUI: &str = include_str!("fixtures/mac-15/launchctl-gui.txt");
@@ -54,11 +56,15 @@ fn target(domain: LaunchdDomain, label: &str) -> ServiceTarget {
 }
 
 fn first_pass() -> Facts {
+    first_pass_from(NETSTAT)
+}
+
+fn first_pass_from(netstat: &str) -> Facts {
     let (processes, skipped) = parse::ps_rows(PS);
     assert_eq!(skipped, 0, "합성 ps 출력은 모두 읽혀야 한다");
     Facts {
         taken_at_ms: 1_795_000_000_000,
-        listeners: parse::netstat_listeners(NETSTAT).unwrap(),
+        listeners: parse::netstat_listeners(netstat).unwrap(),
         processes,
         system_jobs: parse::launchctl_services(SYSTEM),
         user_jobs: parse::launchctl_services(GUI),
@@ -74,7 +80,11 @@ fn first_pass() -> Facts {
 }
 
 fn snapshot() -> Snapshot {
-    let mut facts = first_pass();
+    snapshot_from(NETSTAT)
+}
+
+fn snapshot_from(netstat: &str) -> Snapshot {
+    let mut facts = first_pass_from(netstat);
     facts.service_details = HashMap::from([
         (
             target(LaunchdDomain::System, "sh.brew.nginx"),
@@ -543,4 +553,21 @@ fn detached_daemon_outside_a_project_is_a_dev_tool() {
     assert_eq!(daemon.category, Category::DevTool);
     assert_eq!(daemon.title, "sessiond");
     assert_eq!(daemon.project, None);
+}
+
+#[test]
+fn f08_macos_26_netstat_lists_the_same_ports_as_macos_15() {
+    let listeners = parse::netstat_listeners(NETSTAT_26).unwrap();
+    assert_eq!(listeners, parse::netstat_listeners(NETSTAT).unwrap());
+    // 이름이 빈 칸(:2400)과 잘린 이름(com.docker.backe:801)도 PID가 읽힌다.
+    assert!(listeners.iter().any(|l| l.port == 53733 && l.pid == 2400));
+    assert!(listeners.iter().any(|l| l.port == 5432 && l.pid == 801));
+}
+
+#[test]
+fn f08_macos_26_netstat_builds_the_same_snapshot_as_macos_15() {
+    let snapshot = snapshot_from(NETSTAT_26);
+    assert!(!snapshot.entries.is_empty());
+    assert!(snapshot.warnings.is_empty(), "{:?}", snapshot.warnings);
+    assert_eq!(snapshot, snapshot_from(NETSTAT));
 }

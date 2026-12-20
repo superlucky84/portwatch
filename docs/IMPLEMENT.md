@@ -16,6 +16,7 @@
 - 완료(2026-11-20): Phase 5 배포. v0.1.0·v0.1.1을 tap으로 배포했고 사용자 Mac에서 M-13·M-14 통과.
 - 완료(2026-11-20): Phase 6 Test Hardening. macOS CI 실제 서비스 시나리오도 통과했다(run 44654747364).
 - 완료(2026-11-20): Phase 7 Integration Test. M-01~M-14 통과, M-09 해당 없음, M-12 hosts·mkcert 항목 건너뜀(사용자 결정).
+- 진행(2026-12-20): Phase 8 macOS 26 netstat 형식(DC-23). 코드·테스트 완료, 개인 PC probe 통과. 앱 확인(M-15 나머지)은 새 버전 배포 뒤.
 
 상세 계약을 바꾸면 요구사항·설계·단계·수동 기준을 같은 작업에서 갱신한다.
 미구현 명령이나 테스트를 이미 쓸 수 있는 것으로 안내하지 않는다.
@@ -562,20 +563,62 @@ Refs: RQ-01, RQ-02, RQ-03, RQ-04, RQ-05, RQ-06, RQ-07, RQ-08, RQ-09, M-01, M-02,
 기준 검증: 자동 검증 전체 통과.
 종료 기준: M-01~M-14가 통과하거나, 남은 항목의 사유와 사용자 승인이 기록된다.
 
+## Phase 8 — macOS 26 netstat 형식: 진행 중
+
+Refs: RQ-02, DC-03, DC-07, DC-23, F-08, M-15
+
+진입 기준: 개인 PC(macOS 26.5.2)에서 v0.1.1 목록이 비는 원인을 netstat 헤더로 확인했다(요구사항 "사용자 개인 PC 관찰").
+사용자가 수정을 승인했다(2026-12-20).
+
+- [x] 기준선: 이 PC에서 `npm run check`·`npm test` 통과, 수정 전 probe로 증상(항목 0개, `pid` 열 경고) 재현.
+- [x] 파서(`parse.rs`): `pid` 열이 없으면 `process:pid` 열을 찾고, 헤더에서 그 뒤 열 수를 세어 행의 오른쪽에서 PID 칸을 찾는다.
+  마지막 `:` 뒤 숫자가 PID다. 두 열이 모두 없을 때의 경고에 두 열 이름을 적는다. 두 열이 다 있으면 `pid`를 쓴다.
+- [x] 합성 자료 F-08(`fixtures/mac-26/netstat.txt`)과 테스트: macOS 15 자료와 같은 listener가 나온다(코어), 수집 흐름 전체가 macOS 15
+  자료와 같은 스냅샷을 만든다(수집기). 경계: 공백·콜론이 든 이름의 LISTEN 행, 빈 이름, 잘린 이름, 콜론이 없는 칸, 칸이 모자란 행, PID 99998.
+- [x] 이 PC에서 수정한 probe로 확인(M-15 앞 두 항목).
+
+진행 기록(2026-12-20, 사용자 개인 PC 로컬 세션, macOS 26.5.2 arm64, Rust 1.100.0을 mise로 설치):
+
+- 기준선: `npm run check` 통과, `npm test` 통과(Rust 104개, node 5개). 수정 전 probe: 항목 0개, 경고 "netstat 헤더에 `pid` 열이 없습니다.".
+- F-08 자료는 macOS 15 자료(F-01~F-07)의 행을 실측한 macOS 26 칸 폭(행 215자, 헤더 260자)으로 옮겨 적었다. 프로세스 이름은 합성 ps 자료의
+  실행 파일 이름이다. 실제 출력 원문은 넣지 않았다.
+- 수정 뒤: `npm run check` 통과, `npm test` 통과(Rust 112개, node 5개). macOS 15 자료 테스트는 바꾸지 않았다. 바뀐 기존 단언은 두 열이 모두
+  없을 때의 경고 문구 하나다.
+- 수정 뒤 probe(이 PC): 항목 4개, 경고 0개, 수집 124 ms. netstat LISTEN 8행이 모두 항목에 들어갔다. 에이전트가 띄운 시험 서버
+  `python3 -m http.server`는 셸 아래에서 띄우면 "개발 서버(터미널)", 셸 없이 띄우면 "개발 도구(분리 실행)"로 보였다(DC-12 규칙대로).
+  두 시험 서버는 확인 뒤 PID로 멈췄다.
+- `npm run check:app`·`npm run test:ui`는 src-tauri·ui를 바꾸지 않아 돌리지 않았다.
+
+기준 검증: `npm run check`·`npm test` 통과. macOS 15 자료(F-01~F-07) 테스트는 바꾸지 않고 통과한다.
+종료 기준: 이 PC의 probe가 경고 없이 포트를 보여준다(충족). 새 버전 앱의 M-15는 배포(사용자 승인) 뒤 확인한다.
+macOS 15 실기기 확인은 푸시 뒤 macOS 15 CI(앱 빌드·실제 서비스 시나리오)로 대신한다.
+
+Files:
+- `crates/portwatch-collect/src/lib.rs` (modified)
+- `crates/portwatch-core/src/parse.rs` (modified)
+- `crates/portwatch-core/tests/fixtures/mac-26/netstat.txt` (added)
+- `crates/portwatch-core/tests/hardening.rs` (modified)
+- `crates/portwatch-core/tests/mac_fixtures.rs` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/REQUIREMENTS.md` (modified)
+
 ## 현재 인계
 
 이 프로젝트의 현재 인계는 이 블록 하나다. 이전 내용은 git 이력에 남는다.
 
-- 현재 작업(2026-11-20): Phase 0~7 모두 완료. 배포 버전은 v0.1.1(tap `superlucky84/homebrew-tap`, Release run 44679088657).
-  작업 위치는 사용자 Mac 로컬 세션이다(Rust 1.100.0을 mise로 설치).
-- 이번에 정한 것(2026-11-20, 사용자): M-09 해당 없음, M-12 hosts·mkcert 항목 건너뜀. DC-17은 M-08로 닫았다.
-  tap 저장소는 별도 공개 저장소 `homebrew-tap`으로 유지(설치 명령이 한 줄이 되는 방식)하고 에이전트가 만들었다.
-  portwatch 저장소를 공개로 바꾸기로 했다(전환은 사용자). README를 영문으로 다시 쓰고 새 버전 배포 절차를 README·DESIGN에 적었다.
-  공개 뒤 macOS CI(앱 빌드·실제 서비스 시나리오)를 main 푸시·PR마다 자동으로 돌리게 바꿨다(DC-10, 사용자 결정).
-  공개 전에 커밋 작성자(Mac 계정명·호스트명)를 `superlucky84 <superlucky84@users.noreply.github.com>`로 바꿔 이력을 다시 썼다(사용자 결정).
-  이 문서의 커밋 해시는 새 해시로 고쳤다. GitHub Actions run 기록에는 옛 해시가 남는다.
-- 다음: 계획된 단계는 없다. 새 요청은 요구사항 문서에 먼저 적는다. 새 버전은 세 버전 파일을 올리고 `v<버전>` 태그를 푸시한다(README "배포하기").
+- 현재 작업(2026-12-20): Phase 8 macOS 26 netstat 형식. 사용자 개인 PC(macOS 26.5.2, arm64)의 v0.1.1이 목록을 비웠다.
+  macOS 26 netstat가 `pid`·`epid` 대신 `process:pid` 한 열(`<이름>:<PID>`, 이름에 공백 가능)을 찍기 때문이었다.
+  파서가 두 형식을 모두 읽게 고쳤고(DC-23), 합성 자료 F-08과 테스트를 더했다. `npm run check`·`npm test`(Rust 112개, node 5개) 통과,
+  이 PC의 probe가 경고 없이 포트를 보여준다(M-15 앞 두 항목). 작업 위치는 개인 PC 로컬 세션이다(Rust 1.100.0을 mise로 설치,
+  프로젝트에 mise 설정은 더하지 않았다. 명령은 `mise exec rust@1.100.0 -- npm test`처럼 실행한다).
+- 이번에 정한 것(2026-12-20, 사용자): 수정 진행("좋아 진행해줘"). 커밋·푸시·v0.1.2 배포는 따로 묻는다.
+- 배포 상태: 배포 버전은 아직 v0.1.1(tap `superlucky84/homebrew-tap`, Release run 44679088657). Phase 0~7은 완료.
+- 다음: (1) 사용자 승인 뒤 커밋·푸시하고 macOS 15 CI(앱 빌드·실제 서비스 시나리오) 통과 확인. (2) 사용자 승인 뒤 세 버전 파일을 0.1.2로
+  올리고 `v0.1.2` 태그를 푸시(README "배포하기"). (3) 이 PC에서 `brew upgrade --cask portwatch` 뒤 M-15 앱 두 항목 확인, Phase 8 완료 처리.
+- TBD(사용자 결정): macOS 26 실행기를 CI에 더할지(요구사항 "미결정 사항").
 - 로컬 작업 원칙: 시험용으로 직접 띄운 프로세스만 멈춘다. 사용자의 실제 서버·brew 서비스·보안 프로그램은 묻기 전에 건드리지 않는다.
   관리자 비밀번호는 사용자가 macOS 창에 직접 넣는다. 원격 푸시·workflow 실행·저장소 생성은 사용자에게 묻고 한다.
 - 차단: 없음.
-- 커밋: 최신은 이 문서를 담은 커밋(`git log`로 확인). 원격에 푸시함.
+- 커밋: 최신 원격 커밋은 `9de0f75`. Phase 8 변경은 아직 커밋하지 않았다.

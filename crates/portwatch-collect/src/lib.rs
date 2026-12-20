@@ -427,6 +427,8 @@ pub(crate) mod fake {
         pub fail: Vec<&'static str>,
         /// 이 글자가 든 명령은 실행 파일이 없다.
         pub missing: Vec<&'static str>,
+        /// netstat 출력 파일(합성 자료 폴더 기준). 없으면 macOS 15 형식 `netstat.txt`.
+        pub netstat: Option<&'static str>,
     }
 
     impl Runner for FakeRunner {
@@ -446,7 +448,7 @@ pub(crate) mod fake {
                 });
             }
             let file = match (program, args) {
-                ("/usr/sbin/netstat", _) => "netstat.txt".to_owned(),
+                ("/usr/sbin/netstat", _) => self.netstat.unwrap_or("netstat.txt").to_owned(),
                 ("/bin/ps", _) => "ps.txt".to_owned(),
                 ("/bin/launchctl", ["print", "system"]) => "launchctl-system.txt".to_owned(),
                 ("/bin/launchctl", ["print", "gui/501"]) => "launchctl-gui.txt".to_owned(),
@@ -643,6 +645,22 @@ mod tests {
         assert!(calls.contains(
             &"/bin/ps -ww -axo pid=,ppid=,pgid=,uid=,tdev=,user=,lstart=,command=".to_owned()
         ));
+    }
+
+    #[test]
+    fn collects_the_macos_26_netstat_like_macos_15() {
+        // F-08: 같은 가상 Mac의 netstat만 macOS 26 형식으로 바꾼다(DC-23).
+        let runner = FakeRunner {
+            netstat: Some("../mac-26/netstat.txt"),
+            ..FakeRunner::default()
+        };
+        let new = collect_with(&runner, &files(), &FakeTls, &env());
+        let old = collect_with(&FakeRunner::default(), &files(), &FakeTls, &env());
+
+        assert!(new.warnings.is_empty(), "{:?}", new.warnings);
+        assert_eq!(new.entries.len(), 19);
+        assert_eq!(new.entries, old.entries);
+        assert_eq!(new.taken_at_ms, old.taken_at_ms);
     }
 
     #[test]
