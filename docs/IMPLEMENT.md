@@ -588,10 +588,14 @@ Refs: RQ-02, DC-03, DC-07, DC-23, F-08, M-15
   `python3 -m http.server`는 셸 아래에서 띄우면 "개발 서버(터미널)", 셸 없이 띄우면 "개발 도구(분리 실행)"로 보였다(DC-12 규칙대로).
   두 시험 서버는 확인 뒤 PID로 멈췄다.
 - `npm run check:app`·`npm run test:ui`는 src-tauri·ui를 바꾸지 않아 돌리지 않았다.
+- macOS 15 확인(macOS CI, 커밋 `2c1cae9`, run 50610141462 성공): Linux 검사·테스트, macOS 앱 빌드, 실제 서비스 시나리오
+  (macOS 15.8.3 `macos-15-arm64` 실행기, brew nginx `user-brew`·`root-brew` 모두 항목 3개, 경고 0개).
+- v0.1.2 배포(사용자 요청 "커밋하고 푸시한 다음 v0.1.2 배포까지"): 세 버전 파일을 0.1.2로 올리고(`Cargo.lock`·`package-lock.json` 포함)
+  `node scripts/release.mjs check v0.1.2` 통과.
 
 기준 검증: `npm run check`·`npm test` 통과. macOS 15 자료(F-01~F-07) 테스트는 바꾸지 않고 통과한다.
 종료 기준: 이 PC의 probe가 경고 없이 포트를 보여준다(충족). 새 버전 앱의 M-15는 배포(사용자 승인) 뒤 확인한다.
-macOS 15 실기기 확인은 푸시 뒤 macOS 15 CI(앱 빌드·실제 서비스 시나리오)로 대신한다.
+macOS 15 실기기 확인은 푸시 뒤 macOS 15 CI(앱 빌드·실제 서비스 시나리오)로 대신한다(충족, run 50610141462).
 
 Files:
 - `crates/portwatch-collect/src/lib.rs` (modified)
@@ -613,12 +617,14 @@ Files:
   파서가 두 형식을 모두 읽게 고쳤고(DC-23), 합성 자료 F-08과 테스트를 더했다. `npm run check`·`npm test`(Rust 112개, node 5개) 통과,
   이 PC의 probe가 경고 없이 포트를 보여준다(M-15 앞 두 항목). 작업 위치는 개인 PC 로컬 세션이다(Rust 1.100.0을 mise로 설치,
   프로젝트에 mise 설정은 더하지 않았다. 명령은 `mise exec rust@1.100.0 -- npm test`처럼 실행한다).
-- 이번에 정한 것(2026-12-20, 사용자): 수정 진행("좋아 진행해줘"). 커밋·푸시·v0.1.2 배포는 따로 묻는다.
-- 배포 상태: 배포 버전은 아직 v0.1.1(tap `superlucky84/homebrew-tap`, Release run 44679088657). Phase 0~7은 완료.
-- 다음: (1) 사용자 승인 뒤 커밋·푸시하고 macOS 15 CI(앱 빌드·실제 서비스 시나리오) 통과 확인. (2) 사용자 승인 뒤 세 버전 파일을 0.1.2로
-  올리고 `v0.1.2` 태그를 푸시(README "배포하기"). (3) 이 PC에서 `brew upgrade --cask portwatch` 뒤 M-15 앱 두 항목 확인, Phase 8 완료 처리.
+- 이번에 정한 것(2026-12-20, 사용자): 수정 진행("좋아 진행해줘"), 커밋·푸시와 v0.1.2 배포("커밋하고 푸시한 다음 v0.1.2 배포까지 해줘").
+  커밋 작성자는 이 PC의 git 설정 대신 공개 이력과 같은 noreply 주소로 맞췄다(전역 설정은 바꾸지 않았다).
+- 배포 상태: 수정 커밋 `2c1cae9`의 macOS 15 CI 통과(run 50610141462). v0.1.2 버전 커밋과 태그 푸시 진행 중. 직전 배포는 v0.1.1
+  (tap `superlucky84/homebrew-tap`, Release run 44679088657).
+- 다음: (1) Release workflow 성공과 tap의 `portwatch-v0.1.2` 릴리스·cask 커밋 확인, 이 블록에 run 번호 기록.
+  (2) 이 PC에서 `brew update && brew upgrade --cask portwatch` 뒤 M-15 앱 두 항목 확인(사용자), Phase 8 완료 처리.
 - TBD(사용자 결정): macOS 26 실행기를 CI에 더할지(요구사항 "미결정 사항").
 - 로컬 작업 원칙: 시험용으로 직접 띄운 프로세스만 멈춘다. 사용자의 실제 서버·brew 서비스·보안 프로그램은 묻기 전에 건드리지 않는다.
   관리자 비밀번호는 사용자가 macOS 창에 직접 넣는다. 원격 푸시·workflow 실행·저장소 생성은 사용자에게 묻고 한다.
 - 차단: 없음.
-- 커밋: 최신 원격 커밋은 `9de0f75`. Phase 8 변경은 아직 커밋하지 않았다.
+- 커밋: Phase 8 수정은 `2c1cae9`(원격에 푸시함). 최신은 v0.1.2 버전 커밋(`git log`로 확인).
