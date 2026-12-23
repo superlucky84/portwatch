@@ -399,3 +399,50 @@ fn hundreds_of_ports_resolve_quickly() {
     // 디버그 빌드 기준의 넉넉한 회귀 한도. 갱신 주기(최소 2초)보다 훨씬 작아야 한다.
     assert!(elapsed.as_millis() < 1_000, "{elapsed:?}");
 }
+
+#[test]
+fn nettop_groups_by_pid_address_and_port() {
+    let rows = parse::nettop_listeners(
+        ",state,
+a,b.helper name.12,,
+tcp4 *:3000<->*:*,Listen,
+tcp4 *:3000<->*:*,Listen,
+tcp6 *.3000<->*.*,Listen,
+tcp4 127.0.0.1:3000<->127.0.0.1:4000,Established,
+other.13,,
+tcp6 ::1.3000<->*.*,Listen,
+tcp4 127.0.0.1:3000<->*:*,Listen,
+",
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!((rows[0].pid, rows[0].family.as_str()), (12, "tcp4,tcp6"));
+    assert_eq!((rows[1].pid, rows[1].address.as_str()), (13, "::1"));
+    assert_eq!((rows[2].pid, rows[2].address.as_str()), (13, "127.0.0.1"));
+    assert!(rows.iter().all(|row| row.port == 3000));
+}
+
+#[test]
+fn nettop_rejects_ambiguous_listener_ownership_and_invalid_endpoints() {
+    assert!(parse::nettop_listeners("").is_err());
+    assert!(parse::nettop_listeners(",unknown,").is_err());
+    assert!(parse::nettop_listeners(",state,\n").unwrap().is_empty());
+    let listener = "tcp4 *:80<->*:*,Listen,";
+    for group in [
+        "",
+        "app.0,,",
+        "app.bad,,",
+        "app.99,broken,",
+        "tcp6 ::1.3000<->::1.99,,",
+        "tcp4 127.0.0.1:1234<->127.0.0.1:99,,",
+        "tcp6 ::1.99,,",
+        "app.4294967296,,",
+    ] {
+        let text = format!(",state,\napp.42,,\n{listener}\n{group}\n{listener}");
+        assert!(parse::nettop_listeners(&text).is_err(), "{group}");
+    }
+    for local in ["*:0", "*:65536", "invalid:80", "127.0.0.1", "*:x"] {
+        let text = format!(",state,\napp.42,,\ntcp4 {local}<->*:*,Listen,");
+        assert!(parse::nettop_listeners(&text).is_err(), "{local}");
+    }
+}

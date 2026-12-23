@@ -24,6 +24,7 @@ F-08은 같은 가상 Mac의 netstat를 macOS 26 형식(2026-12-20 개인 PC 관
 | F-05 | Docker Desktop 컨테이너 두 개(5432, `0.0.0.0`과 `[::]`; 9000-9001 범위, 루프백)와 컨테이너에 맞지 않는 포트 하나(6443). `com.docker.backend services`가 연다 | netstat·ps·`docker ps --format '{{json .}}'` (형식은 DC-14) |
 | F-06 | `nohup`으로 띄워 부모가 1이 된 node, pm2 데몬 아래 node | netstat·ps·`launchctl print system` |
 | F-07 | hosts `127.0.0.1 shop.example.test`(루프백이 아닌 이름 하나 포함). F-01 nginx가 443도 열고, `nginx.conf`는 `localhost:8080`의 `/api`를 3000으로(사용자 Mac 설정 모양), `servers/*`의 `shop.conf`는 `listen 443 ssl`·`upstream`으로 5173에 넘긴다. 루프백이 아닌 대상 하나 포함. 인증서는 테스트가 rcgen으로 만든다 | `hosts.txt`·`nginx/` 설정·netstat |
+| F-09 | 5173의 tcp46은 관찰한 tcp6로 비교한다. F-08과 같은 서비스에 빈 netstat와 합성 nettop 출력을 넣어 분류·주소·보호·종료 계획을 비교한다 | `mac-27/nettop.txt` |
 | F-08 | F-01~F-07과 같은 listener를 macOS 26 netstat 형식(`process:pid` 열, `<이름>:<PID>` 칸)으로 적는다. 16자로 잘린 이름(`com.docker.backe`), 이름이 빈 칸(`:2400`), 공백이 든 이름의 `ESTABLISHED` 행을 넣는다. 공백이 든 이름의 `LISTEN` 행은 파서·경계 테스트의 줄로 따로 확인한다 | `mac-26/netstat.txt`(나머지는 `mac-15/`) |
 
 ## 시험 준비와 정리
@@ -232,3 +233,19 @@ macOS CI 시나리오는 2026-12-20부터 macOS 15와 macOS 26 실행기에서 �
 
 통과: macOS 26 PC에서 목록이 비지 않고 터미널 서버가 보인다. 상태: 통과(2026-12-20, 개인 PC, v0.1.2).
 업데이트 뒤 Gatekeeper 재허용이 필요했는지는 사용자가 따로 알리지 않아 기록하지 않았다.
+
+### M-16 macOS 27 빈 netstat 대체 수집
+
+- [x] 일반 권한의 probe에서 경고 없이 nettop의 사용자·root·launchd 포트와 PID를 확인한다. PID 1은 종료 불가여야 한다.
+- [x] 임시 IPv4·IPv6 루프백 서버를 같은 포트의 서로 다른 PID로 열고 두 주소와 PID를 확인한다. 닫은 뒤 둘 다 사라져야 한다.
+- [x] 임시 nginx의 관리 주체와 프록시 연결을 확인한다. 실제 사용자 서비스는 멈추지 않는다.
+- [x] Docker Desktop은 실행 중일 때만 확인한다. 꺼져 있으면 F-05·F-09 합성 테스트로 확인한다(2026-12-23 사용자 결정).
+- [ ] macOS 15·26 CI 시나리오에서 스냅샷 경고와 누락이 없어야 한다.
+
+2026-12-23 사용자 Mac 27.3.1에서 서로 다른 PID·주소·포트 조합을 비교했다. nettop과 probe 모두
+시작 전 15개, 두 서버 실행 중 17개, 종료 후 15개였다. 세 번 모두 차이와 경고는 0개였다.
+PID 1 항목의 stopPlan은 비어 있었다. 같은 주소의 IPv4·IPv6를 합친 수치이므로 원본 행 수와 다를 수 있다.
+
+같은 Mac에서 별도 세션의 임시 nginx와 백엔드를 루프백에 띄웠다. nginx worker PID를 찾았고
+두 항목 모두 terminal, 보호 없음, signal 계획이었다. 각 항목의 nginx·proxied 주소와 upstream이 일치했다.
+경고는 없었고 테스트 종료 뒤 두 포트가 사라졌다. Docker 소켓이 없어 합성 테스트로 확인했다.

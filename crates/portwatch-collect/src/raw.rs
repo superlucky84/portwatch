@@ -8,7 +8,7 @@ use portwatch_core::resolve::{plan_lookups, Facts};
 
 use crate::{
     detail_args, facts_from_first_pass, first_pass, lsof_args, CommandOutput, Environment, Runner,
-    LAUNCHCTL, LSOF, NETSTAT, PS,
+    LAUNCHCTL, LSOF, NETSTAT, NETTOP, PS,
 };
 
 /// 원문 한 묶음.
@@ -148,6 +148,29 @@ pub fn collect_raw(runner: &dyn Runner, env: &Environment) -> Vec<RawSection> {
         },
     ];
 
+    if pass.nettop.is_some() {
+        let mut lines = facts
+            .warnings
+            .iter()
+            .filter(|w| w.contains("nettop"))
+            .cloned()
+            .collect::<Vec<_>>();
+        lines.extend(
+            facts
+                .listeners
+                .iter()
+                .map(|l| format!("{} {} {} {}", l.pid, l.family, l.address, l.port)),
+        );
+        sections.push(RawSection {
+            title: format!(
+                "{} {} (PID 프로토콜 로컬주소 포트)",
+                NETTOP.0,
+                NETTOP.1.join(" ")
+            ),
+            body: lines.join("\n"),
+        });
+    }
+
     for target in &lookups.services {
         let args = detail_args(target, env.uid);
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -182,6 +205,24 @@ pub fn collect_raw(runner: &dyn Runner, env: &Environment) -> Vec<RawSection> {
 mod tests {
     use super::*;
     use crate::fake::*;
+
+    #[test]
+    fn nettop_summary_omits_connection_details() {
+        let runner = FakeRunner {
+            netstat: Some(""),
+            ..FakeRunner::default()
+        };
+        let sections = collect_raw(&runner, &env());
+        let summary = &sections
+            .iter()
+            .find(|s| s.title.starts_with(NETTOP.0))
+            .unwrap()
+            .body;
+        assert!(summary.contains("2102 tcp6 * 5173"));
+        assert!(!summary.contains("test.helper"));
+        assert!(!summary.contains("<->"));
+        assert!(!summary.contains("Established"));
+    }
 
     #[test]
     fn raw_keeps_formats_and_hides_the_user() {

@@ -24,6 +24,10 @@ pub use system::{RealFiles, SystemRunner};
 use tls::{CachedProbe, RustlsProbe, TlsCache, TlsProbe};
 
 pub const NETSTAT: (&str, &[&str]) = ("/usr/sbin/netstat", &["-anv", "-p", "tcp"]);
+pub const NETTOP: (&str, &[&str]) = (
+    "/usr/bin/nettop",
+    &["-m", "tcp", "-n", "-L", "1", "-J", "state"],
+);
 pub const PS: (&str, &[&str]) = (
     "/bin/ps",
     &[
@@ -86,6 +90,7 @@ impl Environment {
 #[derive(Debug, Clone)]
 pub struct FirstPass {
     pub netstat: Result<CommandOutput, String>,
+    pub nettop: Option<Result<CommandOutput, String>>,
     pub ps: Result<CommandOutput, String>,
     pub system: Result<CommandOutput, String>,
     pub gui: Result<CommandOutput, String>,
@@ -104,8 +109,14 @@ pub fn first_pass(runner: &dyn Runner, env: &Environment) -> FirstPass {
                 .join()
                 .unwrap_or_else(|_| Err("명령 실행 스레드가 멈췄습니다.".to_owned()))
         };
+        let netstat = join(netstat);
+        let nettop = netstat
+            .as_ref()
+            .is_ok_and(|out| out.success && out.stdout.trim().is_empty())
+            .then(|| runner.run(NETTOP.0, NETTOP.1));
         FirstPass {
-            netstat: join(netstat),
+            netstat,
+            nettop,
             ps: join(ps),
             system: join(system),
             gui: join(gui),
@@ -140,13 +151,19 @@ fn stdout_or_warn(
 /// 첫 수집 결과로 사실을 만든다(추가 조회 전).
 pub fn facts_from_first_pass(pass: &FirstPass, env: &Environment) -> Facts {
     let mut warnings = Vec::new();
-    let listeners = match stdout_or_warn(&pass.netstat, "포트 목록(netstat)", &mut warnings) {
-        Some(text) => parse::netstat_listeners(&text).unwrap_or_else(|error| {
-            warnings.push(error);
-            Vec::new()
-        }),
-        None => Vec::new(),
+    let parsed = match &pass.nettop {
+        Some(output) => stdout_or_warn(output, "포트 목록(nettop)", &mut warnings)
+            .map(|text| parse::nettop_listeners(&text)),
+        None => stdout_or_warn(&pass.netstat, "포트 목록(netstat)", &mut warnings)
+            .map(|text| parse::netstat_listeners(&text)),
     };
+    let listeners = parsed
+        .transpose()
+        .unwrap_or_else(|error| {
+            warnings.push(error);
+            None
+        })
+        .unwrap_or_default();
     let processes = match stdout_or_warn(&pass.ps, "프로세스 목록(ps)", &mut warnings) {
         Some(text) => {
             let (rows, skipped) = parse::ps_rows(&text);
@@ -448,6 +465,16 @@ pub(crate) mod fake {
                 });
             }
             let file = match (program, args) {
+                ("/usr/bin/nettop", ["-m", "tcp", "-n", "-L", "1", "-J", "state"]) => {
+                    "../mac-27/nettop.txt".to_owned()
+                }
+                ("/usr/sbin/netstat", _) if self.netstat == Some("") => {
+                    return Ok(CommandOutput {
+                        success: true,
+                        stdout: String::new(),
+                        stderr: String::new(),
+                    })
+                }
                 ("/usr/sbin/netstat", _) => self.netstat.unwrap_or("netstat.txt").to_owned(),
                 ("/bin/ps", _) => "ps.txt".to_owned(),
                 ("/bin/launchctl", ["print", "system"]) => "launchctl-system.txt".to_owned(),
@@ -661,6 +688,76 @@ mod tests {
         assert_eq!(new.entries.len(), 19);
         assert_eq!(new.entries, old.entries);
         assert_eq!(new.taken_at_ms, old.taken_at_ms);
+    }
+
+    #[test]
+    fn empty_netstat_uses_nettop_and_preserves_entries() {
+        let runner = FakeRunner {
+            netstat: Some(""),
+            ..FakeRunner::default()
+        };
+        let new = collect_with(&runner, &files(), &FakeTls, &env());
+        let mut old = collect_with(&FakeRunner::default(), &files(), &FakeTls, &env());
+        // macOS 27.3.1의 nettop은 듀얼 스택 소켓을 tcp6로 표시한다.
+        let dual = old
+            .entries
+            .iter_mut()
+            .flat_map(|entry| &mut entry.listeners)
+            .find(|l| l.pid == 2102 && l.port == 5173)
+            .unwrap();
+        assert_eq!(dual.family, "tcp46");
+        dual.family = "tcp6".into();
+        assert!(new.warnings.is_empty(), "{:?}", new.warnings);
+        assert_eq!(new.entries, old.entries);
+        assert_eq!(
+            runner
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|c| c.starts_with(NETTOP.0))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn nettop_only_runs_for_successful_empty_netstat() {
+        for runner in [
+            FakeRunner::default(),
+            FakeRunner {
+                netstat: Some("../mac-26/netstat.txt"),
+                ..FakeRunner::default()
+            },
+            FakeRunner {
+                netstat: Some("ps.txt"),
+                ..FakeRunner::default()
+            },
+            FakeRunner {
+                fail: vec![NETSTAT.0],
+                ..FakeRunner::default()
+            },
+        ] {
+            assert!(first_pass(&runner, &env()).nettop.is_none());
+            assert!(!runner
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|call| call.starts_with(NETTOP.0)));
+        }
+    }
+
+    #[test]
+    fn failed_nettop_warns_and_returns_no_entries() {
+        let runner = FakeRunner {
+            netstat: Some(""),
+            fail: vec![NETTOP.0],
+            ..FakeRunner::default()
+        };
+        let snapshot = collect_with(&runner, &files(), &FakeTls, &env());
+        assert!(snapshot.entries.is_empty());
+        assert!(snapshot.warnings.iter().any(|w| w.contains("nettop")));
     }
 
     #[test]

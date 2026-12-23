@@ -16,7 +16,7 @@
   ├── 수집기 ── 정해진 명령을 실행하고 원문 텍스트를 넘긴다 (macOS 의존)
   │
   ├── 코어 (순수 함수, OS 호출 없음)
-  │     ├── 파서 ── netstat·ps·launchctl·lsof·docker·hosts·nginx 원문 → 구조
+  │     ├── 파서 ── netstat·nettop·ps·launchctl·lsof·docker·hosts·nginx 원문 → 구조
   │     ├── 판별기 ── 포트 → 프로세스 → 관리 주체 → 분류·프로젝트
   │     ├── 도메인 연결 ── hosts·프록시 설정 → 항목에 도메인 붙이기
   │     └── 멈추기 계획 ── 항목 → 실행할 명령과 필요한 권한
@@ -132,6 +132,7 @@ brew는 `/opt/homebrew/bin/brew`와 `/usr/local/bin/brew`를 차례로 찾는다
 
 | 명령 (sudo 없음) | 얻는 정보 | 근거 |
 | --- | --- | --- |
+| `/usr/bin/nettop -m tcp -n -L 1 -J state` | netstat 성공 시 출력이 비었을 때만 TCP 리스너 조회 | DC-24 |
 | `/usr/sbin/netstat -anv -p tcp` | 연결을 기다리는 포트와 PID. root·다른 사용자 포함 | 확인된 사실(2026-11-18, macOS 15). macOS 26 형식은 2026-12-20(DC-23) |
 | `/bin/ps -ww -axo pid=,ppid=,pgid=,uid=,tdev=,user=,lstart=,command=` | 부모·프로세스 그룹·uid·터미널·사용자·시작 시각·명령줄 | 명령줄 읽기는 확인됨. 열 형식은 Phase 1에서 확인. 터미널은 `tty` 대신 `tdev`(Phase 6, 아래) |
 | `/bin/launchctl print system` | root 서비스의 PID → 라벨 표 | 확인된 사실 |
@@ -150,7 +151,7 @@ brew는 `/opt/homebrew/bin/brew`와 `/usr/local/bin/brew`를 차례로 찾는다
 `-ww`가 필요하다: BSD `ps`는 출력이 터미널이 아니면 폭을 79칸으로 잡아 명령줄을 자른다. 사용자가 터미널에서 본 결과가
 잘리지 않은 것은 표준 오류가 터미널이었기 때문이고, 앱에서 실행하면 터미널이 없다.
 
-수집은 두 번에 나눈다. 먼저 netstat·ps·launchctl 목록 두 개를 함께 실행한다. 코어가 그 결과로 상세가 필요한
+수집은 두 번에 나눈다. 먼저 netstat·ps·launchctl 목록 두 개를 함께 실행한다. netstat 성공 시 출력이 비면 nettop을 추가로 실행한다(DC-24). 코어가 그 결과로 상세가 필요한
 launchd 라벨과 작업 폴더가 필요한 PID를 정하면, 그것만 `launchctl print <도메인>/<라벨>`과 `lsof` 한 번으로 더 읽는다.
 작업 폴더에서 프로젝트를 찾는 파일 확인은 수집기가 하고, `package.json`의 `name`을 읽는 해석은 코어가 한다.
 Docker Desktop의 포트 전달 프로세스가 포트를 열었으면 같은 두 번째 단계에서 `docker ps`를 한 번 실행한다.
@@ -507,6 +508,7 @@ README "Releasing"에 같은 절차가 영문으로 있다. 첫 준비(tap 저�
 - [x] DC-05: 메뉴바 상주 앱, Homebrew cask 설치, Spotlight 실행. 2026-11-18 사용자 선호.
   앞서 제안했던 "Node CLI + 로컬 웹 대시보드"는 이 결정으로 접었다. RQ-07, RQ-08. 검증: M-05, M-13.
 - [x] DC-06: docatlas의 문서 기반 개발 방식, `main` 브랜치. 2026-11-18 사용자 결정. RQ-10.
+  2026-12-23 사용자 요청에 따라 RQ-12는 별도 브랜치 `fix/macos-27-nettop-fallback`에서 진행한다.
 - [x] DC-07: 포트 목록은 `lsof`가 아니라 `netstat -anv`로 만든다. 사용자 Mac에서 root nginx의 8080이
   netstat에는 PID와 함께 보이고 lsof에는 보이지 않았다. lsof는 자기 프로세스의 작업 폴더에만 쓴다. 검증: Phase 1 파서 테스트, M-01.
 - [x] DC-08: root 서비스의 PID → 라벨은 `launchctl print system` 한 번으로 얻는다. sudo 없이 `PID 상태 라벨` 행이 나왔다.
@@ -588,3 +590,12 @@ README "Releasing"에 같은 절차가 영문으로 있다. 첫 준비(tap 저�
   비교한 대안: 헤더 글자 위치로 자르기(macOS 26은 헤더와 행의 폭이 달라 안 된다), `lsof`로 바꾸기(DC-07: root 소유 포트가 보이지 않는다).
   ps·launchctl·lsof는 macOS 26에서도 형식이 같았다. 검증: 합성 자료 F-08, 개인 PC probe, M-15, macOS 26 CI 시나리오(DC-10).
   macOS 15는 기존 F-01~F-07 테스트와 macOS 15 CI.
+- [x] DC-24: DC-07·DC-23의 기본 경로를 유지하고 netstat가 성공하면서 stdout이 공백뿐일 때만
+  일반 권한으로 nettop을 한 번 실행한다. 버전 번호로 분기하지 않는다. lsof는 root 소켓이 누락된다(RQ-12).
+  명령 실패와 비어 있지 않은 미지원 netstat 형식은 기존 경고를 유지한다. 정상 헤더만 있으면 리스너 0개다.
+  nettop의 `,state,` 다음 프로세스 행 끝의 `.PID,,`를 해당 그룹에만 적용한다. TCP Listen 행의 로컬 주소와
+  포트를 마지막 점 또는 콜론으로 나누고 같은 PID·주소·포트의 family를 합친다. 원격 주소와 이름은 버린다.
+  빈 출력·잘못된 헤더·귀속 불명 Listen 행은 경고하고 잘못된 목록을 종료 판정에 넘기지 않는다.
+  상태가 빈 연결 행은 PID로 해석하지 않고 오류로 처리한다. 27.3.1에서 듀얼 스택 소켓이 tcp6로 보이므로
+  family는 관찰값을 보존한다. probe --raw에는 nettop 원문 대신 파싱한 PID·프로토콜·로컬 주소·포트 또는 오류만 넣는다.
+  기존 ps·launchctl 판별 및 종료 직전 검증은 그대로 둔다. 검증은 F-09, M-16에서 한다.

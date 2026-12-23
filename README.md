@@ -135,6 +135,8 @@ listening processes and their parents are kept:
 ./portwatch-probe --raw
 ```
 
+When nettop supplies the listeners, `--raw` includes a local listener summary or an error. It omits the raw nettop connection list.
+
 `--json` prints the snapshot JSON that the app receives.
 
 ## Releasing

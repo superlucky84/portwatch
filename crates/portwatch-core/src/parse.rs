@@ -147,22 +147,78 @@ pub fn netstat_listeners(text: &str) -> Result<Vec<Listener>, String> {
             continue;
         };
 
-        if let Some(existing) = listeners
-            .iter_mut()
-            .find(|l| l.pid == pid && l.port == port && l.address == address)
-        {
-            if !existing.family.split(',').any(|family| family == *proto) {
-                existing.family.push(',');
-                existing.family.push_str(proto);
-            }
+        add_listener(&mut listeners, pid, address, port, proto);
+    }
+    Ok(listeners)
+}
+
+fn add_listener(listeners: &mut Vec<Listener>, pid: u32, address: &str, port: u16, proto: &str) {
+    if let Some(existing) = listeners
+        .iter_mut()
+        .find(|l| l.pid == pid && l.port == port && l.address == address)
+    {
+        if !existing.family.split(',').any(|family| family == proto) {
+            existing.family.push(',');
+            existing.family.push_str(proto);
+        }
+        return;
+    }
+    listeners.push(Listener {
+        port,
+        address: address.to_owned(),
+        family: proto.to_owned(),
+        pid,
+    });
+}
+
+/// nettop -m tcp -n -L 1 -J state. 프로세스 이름은 PID 판별에 쓰지 않는다.
+pub fn nettop_listeners(text: &str) -> Result<Vec<Listener>, String> {
+    let mut lines = text.lines();
+    if lines.next() != Some(",state,") {
+        return Err("nettop 출력에서 state 헤더를 찾지 못했습니다.".into());
+    }
+    let mut listeners = Vec::new();
+    let mut pid = None;
+    for line in lines {
+        let Some((endpoint, state)) = line.strip_suffix(',').and_then(|row| row.rsplit_once(','))
+        else {
+            return Err("nettop 행을 읽지 못했습니다.".into());
+        };
+        // 상태가 빠진 연결 행의 마지막 숫자는 원격 포트일 수 있다.
+        let socket_row = ["tcp4 ", "tcp6 ", "tcp46 "]
+            .iter()
+            .any(|prefix| endpoint.starts_with(prefix));
+        if !socket_row && !endpoint.contains("<->") && state.is_empty() {
+            pid = endpoint
+                .rsplit_once('.')
+                .filter(|(name, id)| !name.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|(_, id)| id.parse::<u32>().ok())
+                .filter(|id| *id > 0);
             continue;
         }
-        listeners.push(Listener {
-            port,
-            address: address.to_owned(),
-            family: (*proto).to_owned(),
-            pid,
-        });
+        if state.is_empty() || !socket_row || !endpoint.contains("<->") {
+            return Err("nettop 연결 행을 읽지 못했습니다.".into());
+        }
+        if state != "Listen" {
+            continue;
+        }
+        let error = "nettop Listen 행의 PID나 주소를 읽지 못했습니다.";
+        let pid = pid.ok_or(error)?;
+        let (proto, pair) = endpoint.split_once(' ').ok_or(error)?;
+        let (local, _) = pair.split_once("<->").ok_or(error)?;
+        let (address, port) = local.rsplit_once(['.', ':']).ok_or(error)?;
+        let port = port.parse::<u16>().ok().filter(|n| *n > 0).ok_or(error)?;
+        if address != "*"
+            && address
+                .split('%')
+                .next()
+                .unwrap_or_default()
+                .parse::<std::net::IpAddr>()
+                .is_err()
+        {
+            return Err(error.into());
+        }
+        add_listener(&mut listeners, pid, address, port, proto);
     }
     Ok(listeners)
 }

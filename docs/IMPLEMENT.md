@@ -621,21 +621,67 @@ Files:
 - `scripts/ci-scenario.mjs` (modified)
 - `scripts/ci-scenario.test.mjs` (modified)
 
+## Phase 9 — 빈 netstat 대체 수집: 완료
+
+Refs: RQ-12, DC-24, F-09, M-16
+
+진입 기준은 Mac에서 증상 재현이다. 변경 전 npm run check와 npm test가 통과했다.
+- [x] 코어 파서와 조건부 실행을 연결한다. 합성 자료로 분류와 종료 계획을 비교한다.
+
+종료 기준은 기존 검사 통과와 F-09 스냅샷 일치다.
+
+2026-12-23 npm run check와 npm test 통과(Rust 113개, Node 6개). 합성 항목 19개의 전체 entries가 같다.
+샌드박스 안에서는 기존 루프백·ps 테스트 3개가 권한 오류로 실패해 일반 권한으로 다시 실행했다.
+
+Files:
+- `crates/portwatch-collect/src/lib.rs` (modified)
+- `crates/portwatch-core/src/parse.rs` (modified)
+- `crates/portwatch-core/tests/fixtures/mac-27/nettop.txt` (added)
+- `docs/REQUIREMENTS.md` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+
+## Phase 10 — Test Hardening: 완료
+
+Refs: RQ-12, DC-24, F-09
+
+진입 시 Phase 9 테스트를 다시 실행한다.
+- [x] 리뷰 후 빈 상태의 연결 행 거부, 듀얼 스택 실측 형식과 진단 요약을 검증한다.
+- [x] PID 경계, 손상된 행, 중복, 명령 실패와 정상 빈 목록을 검사한다.
+
+종료 기준은 잘못 귀속된 리스너 0개와 npm run check·npm test 통과다.
+
+2026-12-23 원격 포트가 PID로 해석되는 실패를 재현하고 수정했다. 실제 듀얼 스택 표시에 맞춰
+F-09의 5173 한 건만 tcp46 대신 tcp6를 기대한다. 나머지 항목 필드와 종료 계획이 일치한다.
+npm run check와 npm test 통과(Rust 118개, Node 6개).
+
+Files:
+- `README.md` (modified)
+- `crates/portwatch-collect/src/lib.rs` (modified)
+- `crates/portwatch-collect/src/raw.rs` (modified)
+- `crates/portwatch-core/src/parse.rs` (modified)
+- `crates/portwatch-core/tests/hardening.rs` (modified)
+- `crates/portwatch-core/tests/fixtures/mac-27/nettop.txt` (modified)
+- `docs/DESIGN.md` (modified)
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+
+## Phase 11 — Integration Test: 진행 중
+
+Refs: RQ-12, DC-24, M-16
+
+진입 시 Phase 10 검사와 probe 빌드를 확인한다.
+- [ ] 사용자 Mac에서 M-16을 수행하고 macOS 15·26 CI 결과와 구분해 기록한다.
+
+2026-12-23 사용자 Mac 27.3.1에서 probe 빌드 및 M-16 앞 두 항목 통과.
+임시 nginx의 worker와 독립 백엔드 경로를 확인했다. Docker는 사용자 결정에 따라 실행하지 않고 F-05·F-09로 검증했다. npm run check:app 및 UI 테스트 16개 통과.
+종료 기준은 M-16 및 기존 CI 시나리오 통과다.
+
 ## 현재 인계
 
-이 프로젝트의 현재 인계는 이 블록 하나다. 이전 내용은 git 이력에 남는다.
-
-- 현재 작업(2026-12-20): Phase 0~8 모두 완료. 배포 버전은 v0.1.2(tap `superlucky84/homebrew-tap`, Release run 50610635127,
-  cask 커밋 `78c2a33`). Phase 8은 macOS 26 netstat 형식(`process:pid`)을 읽게 한 수정이다(DC-23). 개인 PC(macOS 26.5.2)에서 M-15 통과.
-- 이번에 정한 것(2026-12-20, 사용자): 수정 진행, 커밋·푸시와 v0.1.2 배포, CI 시나리오에 macOS 26 실행기 추가(DC-10).
-  시나리오는 `macos-15`·`macos-26`에서 돌고 스냅샷 경고가 있으면 실패한다. 앱 빌드·Release는 `macos-15`에 둔다.
-- 작업 환경: 회사 Mac(macOS 15)과 개인 PC(macOS 26.5.2) 두 대다. 개인 PC는 Rust 1.100.0을 mise로 설치했고 프로젝트에 mise 설정이 없어
-  `mise exec rust@1.100.0 -- npm test`처럼 실행한다. 개인 PC의 git 이메일은 공개 이력과 달라 커밋에 noreply 주소를 지정했다
-  (`GIT_AUTHOR_EMAIL`·`GIT_COMMITTER_EMAIL`=`superlucky84@users.noreply.github.com`, 전역 설정은 바꾸지 않았다).
-- 다음: 계획된 단계는 없다. 새 요청은 요구사항 문서에 먼저 적는다. 새 버전은 세 버전 파일을 올리고 `v<버전>` 태그를 푸시한다(README "Releasing").
-- TBD(사용자 결정): GitHub의 macOS 15 실행기 종료(2027-08-02부터 단계적, 2027-11-29 종료) 전에 앱 빌드·Release·시나리오의 macOS 15
-  실행기를 무엇으로 바꿀지, 최소 지원 macOS(DC-03)를 올릴지(요구사항 "미결정 사항", DC-10).
-- 로컬 작업 원칙: 시험용으로 직접 띄운 프로세스만 멈춘다. 사용자의 실제 서버·brew 서비스·보안 프로그램은 묻기 전에 건드리지 않는다.
-  관리자 비밀번호는 사용자가 macOS 창에 직접 넣는다. 원격 푸시·workflow 실행·저장소 생성은 사용자에게 묻고 한다.
-- 차단: 없음.
-- 커밋: Phase 8 수정 `2c1cae9`, 버전 `b4d4dec`(태그 `v0.1.2`), CI `44b35ea`. 최신은 이 기록을 담은 커밋(`git log`로 확인). 원격에 푸시함.
+- 2026-12-23 RQ-12는 사용자 요청으로 `fix/macos-27-nettop-fallback`에서 작업한다. Phase 9·10 완료.
+- Phase 11은 사용자 Mac에서 기본 검증을 마쳤다. 다음은 M-16의 macOS 15·26 CI 확인이다.
+- 차단 사항은 로컬 구현에 없다. 사용자가 작업 브랜치 푸시와 CI 실행을 승인했다. 배포는 별도 승인 후 진행한다. 실제 사용자 서비스를 멈추지 않는다.
+- TBD는 macOS 15 실행기 종료 전 후속 실행기와 최소 지원 버전 결정이다(DC-10).
+- 최신 커밋은 `5097a10`이다. 구현 커밋 직전 기준이며 배포 버전은 v0.1.2다.
