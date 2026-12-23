@@ -667,21 +667,27 @@ Files:
 - `docs/IMPLEMENT.md` (modified)
 - `docs/MANUAL_TEST_CHECKLIST.md` (modified)
 
-## Phase 11 — Integration Test: 진행 중
+## Phase 11 — Integration Test: macOS 15 실행기 대기
 
 Refs: RQ-12, DC-24, M-16
 
 진입 시 Phase 10 검사와 probe 빌드를 확인한다.
-- [ ] 사용자 Mac에서 M-16을 수행하고 macOS 15·26 CI 결과와 구분해 기록한다.
+- [x] 사용자 Mac에서 M-16의 로컬 항목을 수행하고 CI 결과와 구분해 기록한다.
+- [x] macOS 26 CI 실제 서비스 시나리오 통과.
+- [ ] macOS 15 CI 실제 서비스 시나리오와 앱 빌드 통과.
 
 2026-12-23 사용자 Mac 27.3.1에서 probe 빌드 및 M-16 앞 두 항목 통과.
 임시 nginx의 worker와 독립 백엔드 경로를 확인했다. Docker는 사용자 결정에 따라 실행하지 않고 F-05·F-09로 검증했다. npm run check:app 및 UI 테스트 16개 통과.
 종료 기준은 M-16 및 기존 CI 시나리오 통과다.
 
+사용자 Mac에서 npm run build:mac, 번들 서명 검증 통과(arm64, 최소 macOS 15.0). 공증과 설치는 하지 않았다.
+[CI 51303367435](https://github.com/superlucky84/portwatch/actions/runs/51303367435)에서 Linux와 macOS 26 통과.
+macOS 15 두 작업은 최초 실행과 실패 작업 재시도 모두 GitHub ARM64 실행기 미배정으로 취소됐다.
+
 ## 현재 인계
 
-- 2026-12-23 RQ-12는 사용자 요청으로 `fix/macos-27-nettop-fallback`에서 작업한다. Phase 9·10 완료.
-- Phase 11은 사용자 Mac에서 기본 검증을 마쳤다. 다음은 M-16의 macOS 15·26 CI 확인이다.
-- 차단 사항은 로컬 구현에 없다. 사용자가 작업 브랜치 푸시와 CI 실행을 승인했다. 배포는 별도 승인 후 진행한다. 실제 사용자 서비스를 멈추지 않는다.
-- TBD는 macOS 15 실행기 종료 전 후속 실행기와 최소 지원 버전 결정이다(DC-10).
-- 최신 커밋은 `5097a10`이다. 구현 커밋 직전 기준이며 배포 버전은 v0.1.2다.
+- 2026-12-23 사용자 요청으로 RQ-12를 `fix/macos-27-nettop-fallback`에서 구현하고 푸시했다. Phase 9·10 완료.
+- Phase 11은 사용자 Mac 27.3.1, Linux, macOS 26 검증을 마쳤다. Docker는 사용자 결정대로 합성 자료로 확인했다.
+- 차단 및 다음 작업은 GitHub 실행기 용량이 확보되면 `gh run rerun 51303367435 --failed`로 macOS 15 두 작업을 재시도하고 M-16을 갱신하는 것이다.
+- 실제 사용자 서비스를 멈추지 않는다. 배포는 별도 승인 후 진행한다. TBD는 macOS 15 실행기 종료 전 후속 실행기와 최소 지원 버전 결정이다(DC-10).
+- 구현 커밋 `8077c55`를 원격에 푸시했다. 이후 검증 기록 커밋은 git log로 확인한다. 배포 버전은 v0.1.2다.
