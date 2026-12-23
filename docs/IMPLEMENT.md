@@ -18,6 +18,8 @@
 - 완료(2026-11-20): Phase 7 Integration Test. M-01~M-14 통과, M-09 해당 없음, M-12 hosts·mkcert 항목 건너뜀(사용자 결정).
 - 완료(2026-12-20): Phase 8 macOS 26 netstat 형식(DC-23). v0.1.2 배포, 개인 PC에서 M-15 통과, CI 시나리오를 macOS 15·26으로 늘림(DC-10).
 
+- 완료(2026-12-23): Phase 9~11 macOS 27 nettop 대체 수집(DC-24), M-16 통과 및 v0.1.3 배포.
+
 상세 계약을 바꾸면 요구사항·설계·단계·수동 기준을 같은 작업에서 갱신한다.
 미구현 명령이나 테스트를 이미 쓸 수 있는 것으로 안내하지 않는다.
 
@@ -667,14 +669,14 @@ Files:
 - `docs/IMPLEMENT.md` (modified)
 - `docs/MANUAL_TEST_CHECKLIST.md` (modified)
 
-## Phase 11 — Integration Test: macOS 15 실행기 대기
+## Phase 11 — Integration Test: 완료
 
 Refs: RQ-12, DC-24, M-16
 
 진입 시 Phase 10 검사와 probe 빌드를 확인한다.
 - [x] 사용자 Mac에서 M-16의 로컬 항목을 수행하고 CI 결과와 구분해 기록한다.
 - [x] macOS 26 CI 실제 서비스 시나리오 통과.
-- [ ] macOS 15 CI 실제 서비스 시나리오와 앱 빌드 통과.
+- [x] macOS 15 CI 실제 서비스 시나리오와 Release 앱 빌드 통과.
 
 2026-12-23 사용자 Mac 27.3.1에서 probe 빌드 및 M-16 앞 두 항목 통과.
 임시 nginx의 worker와 독립 백엔드 경로를 확인했다. Docker는 사용자 결정에 따라 실행하지 않고 F-05·F-09로 검증했다. npm run check:app 및 UI 테스트 16개 통과.
@@ -684,10 +686,19 @@ Refs: RQ-12, DC-24, M-16
 [CI 51303367435](https://github.com/superlucky84/portwatch/actions/runs/51303367435)에서 Linux와 macOS 26 통과.
 macOS 15 두 작업은 최초 실행과 실패 작업 재시도 모두 GitHub ARM64 실행기 미배정으로 취소됐다.
 
+[v0.1.3 CI](https://github.com/superlucky84/portwatch/actions/runs/51310859307)에서 Linux 및 macOS 15·26 실제 서비스 시나리오가 통과했다.
+macOS 15 앱 빌드는 [Release 재시도](https://github.com/superlucky84/portwatch/actions/runs/51310867493)에서 확인했다.
+일반 CI의 별도 앱 빌드와 구분한다. 공개 ZIP의 SHA-256과 cask가 일치하고 서명·버전·최소 OS·아키텍처 확인을 통과했다.
+
+Files:
+- `docs/IMPLEMENT.md` (modified)
+- `docs/MANUAL_TEST_CHECKLIST.md` (modified)
+- `docs/REQUIREMENTS.md` (modified)
+
 ## 현재 인계
 
-- 2026-12-23 사용자 요청으로 RQ-12를 `fix/macos-27-nettop-fallback`에서 구현하고 푸시했다. Phase 9·10 완료.
-- Phase 11은 사용자 Mac 27.3.1, Linux, macOS 26 검증을 마쳤다. Docker는 사용자 결정대로 합성 자료로 확인했다.
-- 차단 및 다음 작업은 GitHub 실행기 용량이 확보되면 `gh run rerun 51303367435 --failed`로 macOS 15 두 작업을 재시도하고 M-16을 갱신하는 것이다.
-- 실제 사용자 서비스를 멈추지 않는다. 배포는 별도 승인 후 진행한다. TBD는 macOS 15 실행기 종료 전 후속 실행기와 최소 지원 버전 결정이다(DC-10).
-- 구현 커밋 `8077c55`를 원격에 푸시했다. 이후 검증 기록 커밋은 git log로 확인한다. 배포 버전은 v0.1.2다.
+- 2026-12-23 Phase 0~11 완료. 사용자 요청으로 작업 브랜치를 main에 병합하고 ctxbin에서 완료 처리했다.
+- 구현 `8077c55`, 병합 시점 `390826f`, 버전 커밋 `4f915c6`(v0.1.3). 최신 검증 기록 커밋은 git log로 확인한다.
+- [v0.1.3 배포](https://github.com/superlucky84/homebrew-tap/releases/tag/portwatch-v0.1.3) 완료. cask 커밋 `bd51045`. 사용자 Mac의 설치본은 변경하지 않았다.
+- 다음 예정 작업과 차단 사항은 없다. Docker는 사용자 결정에 따라 합성 테스트로 검증했다.
+- TBD는 macOS 15 실행기 종료 전 후속 실행기와 최소 지원 버전 결정이다(DC-10).

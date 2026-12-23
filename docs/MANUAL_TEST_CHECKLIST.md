@@ -241,7 +241,7 @@ macOS CI 시나리오는 2026-12-20부터 macOS 15와 macOS 26 실행기에서 �
 - [x] 임시 nginx의 관리 주체와 프록시 연결을 확인한다. 실제 사용자 서비스는 멈추지 않는다.
 - [x] Docker Desktop은 실행 중일 때만 확인한다. 꺼져 있으면 F-05·F-09 합성 테스트로 확인한다(2026-12-23 사용자 결정).
 - [x] macOS 26 CI 시나리오에서 스냅샷 경고와 누락이 없어야 한다.
-- [ ] macOS 15 CI 시나리오에서 스냅샷 경고와 누락이 없어야 한다.
+- [x] macOS 15 CI 시나리오에서 스냅샷 경고와 누락이 없어야 한다.
 
 2026-12-23 사용자 Mac 27.3.1에서 서로 다른 PID·주소·포트 조합을 비교했다. nettop과 probe 모두
 시작 전 15개, 두 서버 실행 중 17개, 종료 후 15개였다. 세 번 모두 차이와 경고는 0개였다.
@@ -253,4 +253,5 @@ PID 1 항목의 stopPlan은 비어 있었다. 같은 주소의 IPv4·IPv6를 합
 
 [CI 51303367435](https://github.com/superlucky84/portwatch/actions/runs/51303367435)에서
 macOS 26 사용자·root Homebrew nginx 시나리오가 모두 통과했다. macOS 15 시나리오와 앱 빌드는
-두 번 모두 GitHub ARM64 실행기 부족으로 시작 전에 취소됐다. macOS 15 결과는 미확인이다.
+두 번 모두 GitHub ARM64 실행기 부족으로 시작 전에 취소됐다. 이후 [v0.1.3 커밋의 CI](https://github.com/superlucky84/portwatch/actions/runs/51310859307)에서
+macOS 15·26의 사용자·root Homebrew 시나리오가 모두 통과했다. M-16 완료.
